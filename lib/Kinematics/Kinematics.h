@@ -106,7 +106,7 @@ public:
      * @param line_speed 
      * @param angle_speed 
      */
-    void kinematic_forward(float wheel1_speed, float wheel2_speed, float wheel3_speed, float wheel4_speed, float &line_speed, float &angle_speed);
+    void kinematic_forward(float &linear_speed, float &angular_speed);
 
     /**
      * @brief 更新轮子的tick数据

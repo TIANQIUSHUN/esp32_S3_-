@@ -21,7 +21,7 @@ void Kinematics::update_motor_ticks(uint64_t current_time, int32_t motor_tick1, 
     uint32_t dt = current_time - motor_param_[0].last_update_time;   // 计算时间差
 
     // 打印时间差 dt
-    Serial.printf("Time difference (dt): %u\n", dt);
+    // Serial.printf("Time difference (dt): %u\n", dt);
 
     if (dt == 0)
     {
@@ -61,10 +61,10 @@ void Kinematics::update_motor_ticks(uint64_t current_time, int32_t motor_tick1, 
 
 
 
-void Kinematics::kinematic_forward(float wheel1_speed, float wheel2_speed, float wheel3_speed, float wheel4_speed, float &linear_speed, float &angular_speed)
+void Kinematics::kinematic_forward(float &linear_speed, float &angular_speed)
 {
-    linear_speed = (wheel1_speed + wheel2_speed) / 2.0;   // 计算线速度
-    angular_speed = (wheel2_speed - wheel1_speed) / wheel_distance_;   // 计算角速度
+    linear_speed = (motor_param_[0].motor_speed + motor_param_[1].motor_speed) / 2.0;   // 计算线速度
+    angular_speed = (motor_param_[1].motor_speed - motor_param_[2].motor_speed) / wheel_distance_;   // 计算角速度
 }
 
 float Kinematics::motor_speed(uint8_t id)
@@ -89,7 +89,7 @@ void Kinematics::update_bot_odom(uint32_t dt)
     static float linear_speed, angular_speed;
     float dt_s = (float)(dt / 1000) / 1000;
 
-    this->kinematic_forward(motor_param_[0].motor_speed, motor_param_[1].motor_speed, motor_param_[2].motor_speed, motor_param_[3].motor_speed,linear_speed, angular_speed);
+    this->kinematic_forward(linear_speed, angular_speed);
 
     odom_.angular_speed = angular_speed;
     odom_.linear_speed = linear_speed / 1000; // /1000（mm/s 转 m/s）

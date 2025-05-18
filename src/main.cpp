@@ -29,29 +29,26 @@ geometry_msgs__msg__Twist sub_msg; // 创建一个 ROS2 geometry_msgs/Twist 消�
 Esp32McpwmMotor motor;             // 创建一个 ESP32 MCPWM 电机对象，用于控制 DC 电机
 float motor_max_speed[4];           // 轮子的最快速度
 float out_motor_speed[4];        // 创建一个长度为 2 的浮点数数组，用于保存输出电机速度
-PidController pid_controller[6]; // 创建PidController的四个对象
+PidController pid_controller[4]; // 创建PidController的四个对象
 Kinematics kinematics;           // 运动学相关对象
 
 bool new_command_received = false; // 新增标志位
 float target_motor_speed[4]; // 存储目标电机速度
 
-float target_linear_x;
-float target_angular_z;
-float current_linear_x;
-float current_angular_z;
-float out_linear_x;
-float out_angular_z;
 
 
 void twist_callback(const void *msg_in)
 {
     const geometry_msgs__msg__Twist *twist_msg = (const geometry_msgs__msg__Twist *)msg_in;
-    target_linear_x = twist_msg->linear.x;   // 获取 Twist 消息的线性 x 分量
-    target_angular_z = twist_msg->angular.z; // 获取 Twist 消息的角度 z 分量
-    Serial.printf("获取命令，线速度%f,角速度%f\n",target_linear_x,target_angular_z);
-    // 使用pid控制整车速度的控制
-    pid_controller[4].update_target(target_linear_x);
-    pid_controller[5].update_target(target_angular_z);
+    float linear_x = twist_msg->linear.x;   // 获取 Twist 消息的线性 x 分量
+    float angular_z = twist_msg->angular.z; // 获取 Twist 消息的角度 z 分量
+    Serial.printf("获取命令，线速度%f,角速度%f\n",linear_x,angular_z);
+    kinematics.kinematic_inverse(linear_x * 1000, angular_z, target_motor_speed[0], target_motor_speed[1], target_motor_speed[2], target_motor_speed[3]);
+    pid_controller[0].update_target(target_motor_speed[0]);
+    pid_controller[1].update_target(target_motor_speed[1]);
+    pid_controller[2].update_target(target_motor_speed[2]);
+    pid_controller[3].update_target(target_motor_speed[3]);
+    // Serial.printf("获取命令,目标速度1:%f,目标速度2:%f,目标速度3:%f,目标速度4:%f\n",target_motor_speed[0],target_motor_speed[1], target_motor_speed[2], target_motor_speed[3]);
 
     new_command_received = true; // 收到新命令，设置标志位为 true
 }
@@ -113,8 +110,8 @@ void setup()
     // 等待 2 秒，以便网络连接得到建立。
     delay(2000);
     // 将两个电机分别连接到引脚22、23和12、13上
-    motor.attachMotor(0, 20, 21, 19); // 电机 0 连接到引脚 2, 4, 15
-    motor.attachMotor(1, 48, 45, 47); // 电机 1 连接到引脚 18, 19, 5
+    motor.attachMotor(0, 13, 12, 14); // 电机 0 连接到引脚 2, 4, 15
+    motor.attachMotor(1, 10, 9, 11); // 电机 1 连接到引脚 18, 19, 5
     motor.attachMotor(2, 39, 40, 38); // 电机 2 连接到引脚 22, 23, 21
     motor.attachMotor(3, 42, 2, 41); // 电机 3 连接到引脚 12, 14, 13 
 
@@ -124,30 +121,24 @@ void setup()
     encoders[2].init(2, 18, 17);
     encoders[3].init(3, 16, 15);
     // 初始化PID控制器的kp、ki和kd
-    pid_controller[0].update_pid(0.6, 0.2, 0.1);
-    pid_controller[1].update_pid(0.6, 0.2, 0.1);
-    pid_controller[2].update_pid(0.6, 0.2, 0.1);
-    pid_controller[3].update_pid(0.6, 0.2, 0.1);
-
-    pid_controller[4].update_pid(0.5, 0.2, 0.1);
-    pid_controller[5].update_pid(0.5, 0.2, 0.1);
-    // 初始化PID控制器的最大输入输出，s
+    pid_controller[0].update_pid(0.625, 0.125, 0.15);
+    pid_controller[1].update_pid(0.625, 0.125, 0.15);
+    pid_controller[2].update_pid(0.625, 0.125, 0.15);
+    pid_controller[3].update_pid(0.625, 0.125, 0.15);
+    // 初始化PID控制器的最大输入输出，
     pid_controller[0].out_limit(-1450, 1450);
-    pid_controller[1].out_limit(-1100, 1100);
+    pid_controller[1].out_limit(-1400, 1400);
     pid_controller[2].out_limit(-1400, 1400);
     pid_controller[3].out_limit(-1400, 1400);
-
-    pid_controller[4].out_limit(-10, 10);
-    pid_controller[5].out_limit(-10, 10);
     // 设置运动学参数wsf
     kinematics.set_motor_param(0, 30, 26, 58);
-    kinematics.set_motor_param(1, 30, 26, 58);
+    kinematics.set_motor_param(1, 30, 26, 58);  
     kinematics.set_motor_param(2, 30, 26, 58);
     kinematics.set_motor_param(3, 30, 26, 58);
     kinematics.set_kinematic_param(306);
     // 设置轮子的最快速度
     motor_max_speed[0] = 1450.0;
-    motor_max_speed[1] = 1100.0;
+    motor_max_speed[1] = 1400.0;
     motor_max_speed[2] = 1400.0;
     motor_max_speed[3] = 1400.0;
 
@@ -164,36 +155,12 @@ unsigned long interval = 1000; // 时间间隔
 
 void loop()
 {
-    // 喂任务看门狗
-    esp_task_wdt_reset();
-
-
     static float out_motor_speed[4];
     uint64_t current_time = millis(); // 每次调用时获取当前时间
-    // 读取编码器的读书然后计算每个轮子的速度
+    // Serial.printf("编码2:%d\n",encoders[1].getTicks()); // 打印编码器的读数
     kinematics.update_motor_ticks(current_time * 1000, encoders[0].getTicks(), encoders[1].getTicks(), encoders[2].getTicks(), encoders[3].getTicks());
     // Serial.printf("当前速度2:%f\n",kinematics.motor_speed(1));
-    // 运动学正解算车当前整体速度
-    kinematics.kinematic_forward(kinematics.motor_speed(0), kinematics.motor_speed(1),kinematics.motor_speed(2), kinematics.motor_speed(3), current_linear_x, current_angular_z);
-    
 
-    if (new_command_received) {
-    // pid得到整体输出速度
-    out_linear_x = pid_controller[4].update(current_linear_x);
-    out_angular_z = pid_controller[5].update(current_angular_z);
-    // Serial.printf("当前速度:%f\n",current_linear_x);
-    // Serial.printf("当前速度:%f\n",out_linear_x);
-    // Serial.printf("当前角速度:%f\n",out_angular_z);
-    // 运动学逆解算输出电机目标速度
-    kinematics.kinematic_inverse(out_linear_x * 1000, out_angular_z, target_motor_speed[0], target_motor_speed[1], target_motor_speed[2], target_motor_speed[3]);
-    // 更新每个轮子的pid目标速度
-    pid_controller[0].update_target(target_motor_speed[0]);
-    pid_controller[1].update_target(target_motor_speed[1]);
-    pid_controller[2].update_target(target_motor_speed[2]);
-    pid_controller[3].update_target(target_motor_speed[3]);
-    Serial.printf("获取命令,目标速度1:%f,目标速度2:%f,目标速度3:%f,目标速度4:%f\n",target_motor_speed[0],target_motor_speed[1], target_motor_speed[2], target_motor_speed[3]);
-
-    // pid得到轮子输出速度
     out_motor_speed[0] = 255 * pid_controller[0].update(kinematics.motor_speed(0))/motor_max_speed[0];
     out_motor_speed[1] = 255 * pid_controller[1].update(kinematics.motor_speed(1))/motor_max_speed[1];
     out_motor_speed[2] = 255 * pid_controller[2].update(kinematics.motor_speed(2))/motor_max_speed[2];
@@ -202,7 +169,7 @@ void loop()
     Serial.printf("当前速度,当前速度1:%f,当前速度2:%f,当前速度3:%f,当前速度4:%f\n",kinematics.motor_speed(0),kinematics.motor_speed(1), kinematics.motor_speed(2), kinematics.motor_speed(3));
 
 
-    
+    if (new_command_received) {
         motor.updateMotorSpeed(0, out_motor_speed[0]);
         motor.updateMotorSpeed(1, out_motor_speed[1]);
         motor.updateMotorSpeed(2, out_motor_speed[2]);
@@ -213,7 +180,11 @@ void loop()
         // motor.updateMotorSpeed(2, 255);
         // motor.updateMotorSpeed(3,255);
 
-        Serial.printf("电机执行,执行速度1:%lf,执行速度2:%lf,执行速度3:%lf,执行速度4:%lf\n",pid_controller[0].update(kinematics.motor_speed(0)),out_motor_speed[1], out_motor_speed[2], out_motor_speed[3]);
+        Serial.printf("电机执行,执行速度1:%lf,执行速度2:%lf,执行速度3:%lf,执行速度4:%lf\n",
+            pid_controller[0].update(kinematics.motor_speed(0)),
+            pid_controller[1].update(kinematics.motor_speed(1)),
+            pid_controller[2].update(kinematics.motor_speed(2)),
+            pid_controller[3].update(kinematics.motor_speed(3)));
 
     }
 
@@ -222,7 +193,11 @@ void loop()
     if (currentMillis - previousMillis >= interval)
     {                                 // 判断是否到达间隔时间
         previousMillis = currentMillis; // 记录上一次打印的时间
-        //Serial.printf("[%ld] linear:%f angle:%f\n", currentMillis, current_linear_x, current_angular_z);                       // 打印当前时间
+        float linear_speed, angle_speed;
+        kinematics.kinematic_forward(linear_speed, angle_speed);
+
+        // Serial.printf("[%ld] linear:%f angle:%f\n", currentMillis, linear_speed, angle_speed);                       // 打印当前时间
+
         
         // Serial.printf("[%ld]  编码0:%d  编码1:%d  编码2:%d  编码3:%d\n", currentMillis, encoders[0].getTicks(), encoders[1].getTicks(), encoders[2].getTicks(), encoders[3].getTicks()); // 打印编码器的读书
         // Serial.printf("[%ld]  pid输出速度0:%d  pid输出速度1:%d  pid输出速度2:%d  pid输出速度3:%d\n", last_update_info_time,  out_motor_speed[0], out_motor_speed[1], out_motor_speed[2], out_motor_speed[3]); // 打印编码器的读书
@@ -246,5 +221,5 @@ void loop()
         rcl_publish(&odom_publisher, &odom_msg, NULL);
     }
     // 延迟10毫秒
-    // delay(10);
+    delay(10);
 }
